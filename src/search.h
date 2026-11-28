@@ -77,14 +77,18 @@ struct Options {
 class Searcher {
 public:
     Searcher() : cont_(new int16_t[CONT_SIZE]()), acc_(MAX_PLY + 4), finny_(std::make_unique<NNUE::Finny>()) { tt.resize(16); }
-    TT tt;
+    TT tt;                         // the shared table (helper threads use the main searcher's)
     Options opt;
     std::atomic<bool> stop{false};
 
     void new_game();
     // Search from `root`; `history` holds the keys of all earlier game positions (excluding root).
     Move think(const Position& root, const std::vector<U64>& history, const Limits& lim, bool print = true);
-    uint64_t nodes() const { return nodes_; }
+    uint64_t nodes() const;        // all threads
+    // Lazy SMP: n - 1 helper searchers share the TT and search the same root with their own histories; the main
+    // searcher decides the move and the time. Call while no search is running.
+    void set_threads(int n);
+    int threads() const { return 1 + int(helpers_.size()); }
     // Evaluation: HCE when `net` is null, else the net (quantised: incremental; float: full forward). Not owned.
     void set_net(const NNUE::Net* net) { net_ = net; ++net_gen_; tt.clear(); finny_->clear(); }
     const NNUE::Net* net() const { return net_; }
@@ -94,6 +98,12 @@ public:
 
 private:
     template <bool PV> int search(int ply, int depth, int alpha, int beta);
+    TT* ttp_ = &tt;
+    std::vector<std::unique_ptr<Searcher>> helpers_;
+    int helper_id_ = 0;                        // 0 = main searcher
+    std::atomic<uint64_t> nodes_pub_{0};       // nodes_, published every 2048 nodes for the main thread's info lines
+    void sync_from(const Searcher& m);         // helper: take the main searcher's options, net and root setup
+    void helper_think(const Position& root, const std::vector<U64>& history, int max_depth);
     int qsearch(int ply, int alpha, int beta, bool first = false);
     bool is_draw(int ply) const;
     void check_time();

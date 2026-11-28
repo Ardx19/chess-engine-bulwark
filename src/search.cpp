@@ -1,4 +1,5 @@
 #include "search.h"
+#include <thread>
 #include "eval.h"
 #include "tablebase.h"
 #include "tune.h"
@@ -132,7 +133,7 @@ bool Searcher::leaf_wdl(int* wdl) {
 }
 
 void Searcher::new_game() {
-    tt.clear();
+    ttp_->clear();
     util_tag_ = ~0ULL;
     last_wdl_[0] = 0; last_wdl_[1] = 1; last_wdl_[2] = 0;
     fortress_moves_ = 0;
@@ -142,6 +143,81 @@ void Searcher::new_game() {
     std::memset(capt_, 0, sizeof(capt_));
     std::memset(corr_, 0, sizeof(corr_));
     std::fill(std::begin(excluded_), std::end(excluded_), MOVE_NONE);
+    for (auto& h : helpers_) h->new_game();
+}
+
+uint64_t Searcher::nodes() const {
+    uint64_t n = nodes_;
+    for (auto& h : helpers_) n += h->nodes_pub_.load(std::memory_order_relaxed);
+    return n;
+}
+
+void Searcher::set_threads(int n) {
+    n = std::clamp(n, 1, 256);
+    while (int(helpers_.size()) > n - 1) helpers_.pop_back();
+    while (int(helpers_.size()) < n - 1) {
+        auto h = std::make_unique<Searcher>();
+        h->tt.resize(0);                 // unused: helpers probe and store in ttp_
+        h->helper_id_ = int(helpers_.size()) + 1;
+        helpers_.push_back(std::move(h));
+    }
+}
+
+void Searcher::sync_from(const Searcher& m) {
+    opt = m.opt;
+    ttp_ = m.ttp_;
+    if (net_ != m.net_ || net_gen_ != m.net_gen_) { net_ = m.net_; net_gen_ = m.net_gen_; finny_->clear(); }
+    util_tag_ = m.util_tag_;
+    d_ = m.d_;
+    draw_us_ = m.draw_us_;
+    root_stm_ = m.root_stm_;
+    fortress_ = m.fortress_;
+    root_allowed_ = m.root_allowed_;
+    root_filtered_ = m.root_filtered_;
+}
+
+// Helper thread: iterative deepening on the shared TT until the main searcher sets `stop`. Odd helpers start one
+// iteration deeper so the threads spread over depths.
+void Searcher::helper_think(const Position& root, const std::vector<U64>& history, int max_depth) {
+    lim_ = Limits{};
+    lim_.infinite = true;
+    print_ = false;
+    start_ = std::chrono::steady_clock::now();
+    nodes_ = 0;
+    nodes_pub_.store(0, std::memory_order_relaxed);
+    stopped_ = false;
+    seldepth_ = 0;
+    soft_ms_ = hard_ms_ = 0;
+    hist_n_ = history.size();
+    keys_.assign(hist_n_ + MAX_PLY + 8, 0);
+    std::copy(history.begin(), history.end(), keys_.begin());
+    stack_[0] = root;
+    std::memset(killers_, 0, sizeof(killers_));
+    std::memset(root_move_nodes_, 0, sizeof(root_move_nodes_));
+    null_prev_[0] = false;
+    dext_[0] = 0;
+    tb_hits_ = 0;
+    if (net_ && net_->quantized) NNUE::refresh(*net_, root, acc_[0], finny_.get());
+    else acc_[0].computed = true;
+    int score = 0;
+    for (int d = 1 + (helper_id_ & 1); d <= max_depth && !stop.load(std::memory_order_relaxed); ++d) {
+        root_depth_ = d;
+        int delta = Tune::AspDelta, alpha = -INF, beta = INF;
+        if (opt.aspiration && d >= 4 && std::abs(score) < DECISIVE) { alpha = score - delta; beta = score + delta; }
+        int s;
+        for (;;) {
+            s = search<true>(0, d, alpha, beta);
+            if (stopped_) break;
+            if (s <= alpha) { beta = (alpha + beta) / 2; alpha = std::max(s - delta, -INF); }
+            else if (s >= beta) beta = std::min(s + delta, INF);
+            else break;
+            delta += delta / 2;
+            if (delta > 600) { alpha = -INF; beta = INF; }
+        }
+        if (stopped_) break;
+        score = s;
+    }
+    nodes_pub_.store(nodes_, std::memory_order_relaxed);
 }
 
 int64_t Searcher::elapsed_ms() const {
@@ -149,6 +225,7 @@ int64_t Searcher::elapsed_ms() const {
 }
 
 void Searcher::check_time() {
+    nodes_pub_.store(nodes_, std::memory_order_relaxed);
     if (root_depth_ <= 1) return;   // always finish depth 1 so there is a move to play
     if (stop.load(std::memory_order_relaxed)) { stopped_ = true; return; }
     if (lim_.nodes && nodes_ >= lim_.nodes) { stopped_ = true; return; }
@@ -225,7 +302,7 @@ int Searcher::qsearch(int ply, int alpha, int beta, bool first) {
     if (ply >= MAX_PLY) return adjust(ply, evaluate(ply));
 
     TTData tte;
-    bool found = tt.probe(pos.key, tte);
+    bool found = ttp_->probe(pos.key, tte);
     if (found) {
         int s = tte.score;
         if (s >= DECISIVE) s -= ply; else if (s <= -DECISIVE) s += ply;
@@ -284,7 +361,7 @@ int Searcher::qsearch(int ply, int alpha, int beta, bool first) {
 
     int stored = best;
     if (stored >= DECISIVE) stored += ply; else if (stored <= -DECISIVE) stored -= ply;
-    tt.store(pos.key, best_move, stored, eval, 0, best >= beta ? BOUND_LOWER : BOUND_UPPER);
+    ttp_->store(pos.key, best_move, stored, eval, 0, best >= beta ? BOUND_LOWER : BOUND_UPPER);
     return best;
 }
 
@@ -314,7 +391,7 @@ int Searcher::search(int ply, int depth, int alpha, int beta) {
     }
 
     TTData tte;
-    bool found = tt.probe(pos.key, tte);
+    bool found = ttp_->probe(pos.key, tte);
     Move tt_move = found ? tte.move : MOVE_NONE;
     if (found && !PV && !excl && tte.depth >= depth && pos.rule50 < 90) {
         int s = tte.score;
@@ -382,7 +459,7 @@ int Searcher::search(int ply, int depth, int alpha, int beta) {
                     if (v >= pbeta && !stopped_) v = -search<false>(ply + 1, depth - 4, -pbeta, -pbeta + 1);
                     if (stopped_) return 0;
                     if (v >= pbeta) {
-                        tt.store(pos.key, m, v, raw_eval, depth - 3, BOUND_LOWER);
+                        ttp_->store(pos.key, m, v, raw_eval, depth - 3, BOUND_LOWER);
                         return v;
                     }
                 }
@@ -456,7 +533,7 @@ int Searcher::search(int ply, int depth, int alpha, int beta) {
         acc_[ply + 1].computed = false;
         null_prev_[ply + 1] = false;
         dext_[ply + 1] = dext_[ply] + (m == tt_move && sing_ext == 2);
-        tt.prefetch(stack_[ply + 1].key);
+        ttp_->prefetch(stack_[ply + 1].key);
         const bool gives_check = stack_[ply + 1].in_check();
 
         // 6. Futility pruning (needs to know the move does not give check)
@@ -547,7 +624,7 @@ int Searcher::search(int ply, int depth, int alpha, int beta) {
     int stored = best;
     if (stored >= DECISIVE) stored += ply; else if (stored <= -DECISIVE) stored -= ply;
     Bound b = best >= beta ? BOUND_LOWER : (PV && best > orig_alpha) ? BOUND_EXACT : BOUND_UPPER;
-    tt.store(pos.key, best_move, stored, raw_eval, depth, b);
+    ttp_->store(pos.key, best_move, stored, raw_eval, depth, b);
     return best;
 }
 
@@ -564,8 +641,8 @@ void Searcher::print_info(int depth, int score, const char* bound) {
     int wdl[3];
     if (opt.show_wdl && leaf_wdl(wdl)) sc += " wdl " + std::to_string(wdl[0]) + " " + std::to_string(wdl[1]) + " " + std::to_string(wdl[2]);
     std::printf("info depth %d seldepth %d score %s nodes %llu nps %llu hashfull %d tbhits %llu time %lld pv%s\n", depth,
-                seldepth_, sc.c_str(), (unsigned long long)nodes_, (unsigned long long)(nodes_ * 1000 / ms),
-                tt.hashfull(), (unsigned long long)tb_hits_, (long long)ms, pv.c_str());
+                seldepth_, sc.c_str(), (unsigned long long)nodes(), (unsigned long long)(nodes() * 1000 / ms),
+                ttp_->hashfull(), (unsigned long long)tb_hits_, (long long)ms, pv.c_str());
     std::fflush(stdout);
 }
 
@@ -576,7 +653,7 @@ Move Searcher::think(const Position& root, const std::vector<U64>& history, cons
     nodes_ = 0;
     stopped_ = false;
     seldepth_ = 0;
-    tt.new_search();
+    ttp_->new_search();
     hist_n_ = history.size();
     keys_.assign(hist_n_ + MAX_PLY + 8, 0);
     std::copy(history.begin(), history.end(), keys_.begin());
@@ -612,7 +689,7 @@ Move Searcher::think(const Position& root, const std::vector<U64>& history, cons
     draw_us_ = int(std::lround(4.0 * opt.wdl_scale * std::log(d_ / (1.0 - d_))));
     int dm = int(std::lround(d_ * 1000));
     uint64_t tag = (net_gen_ * 4096 + uint64_t(dm) * 2 + (dm != 500 ? uint64_t(root.stm) : 0)) * 1024 + uint64_t(opt.wdl_scale);
-    if (tag != util_tag_) { if (util_tag_ != ~0ULL) tt.clear(); util_tag_ = tag; }
+    if (tag != util_tag_) { if (util_tag_ != ~0ULL) ttp_->clear(); util_tag_ = tag; }
     if (net_ && net_->quantized) NNUE::refresh(*net_, root, acc_[0], finny_.get());
     else acc_[0].computed = true;
 
@@ -640,6 +717,13 @@ Move Searcher::think(const Position& root, const std::vector<U64>& history, cons
     Move best = MOVE_NONE;
     int max_depth = lim.depth ? std::min(lim.depth, MAX_PLY - 1) : MAX_PLY - 1;
     int score = 0, stable = 0;
+    std::vector<std::thread> pool;
+    for (auto& h : helpers_) {
+        h->sync_from(*this);
+        h->stop = false;
+        Searcher* hp = h.get();
+        pool.emplace_back([hp, &root, &history, max_depth] { hp->helper_think(root, history, max_depth); });
+    }
     for (int d = 1; d <= max_depth; ++d) {
         root_depth_ = d;
         Move prev_best = best;
@@ -692,6 +776,8 @@ Move Searcher::think(const Position& root, const std::vector<U64>& history, cons
         }
         if (!lim.infinite && score >= MATE_IN_MAX && MATE - score <= d) break;   // shortest mate already proven
     }
+    for (auto& h : helpers_) h->stop = true;
+    for (auto& t : pool) t.join();
     int wdl[3];
     if (leaf_wdl(wdl)) {
         for (int k = 0; k < 3; ++k) last_wdl_[k] = wdl[k] / 1000.0;

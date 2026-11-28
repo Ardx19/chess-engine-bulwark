@@ -123,6 +123,7 @@ struct Engine {
         while (is >> tok && tok != "value") name += (name.empty() ? "" : " ") + tok;
         while (is >> tok) value += (value.empty() ? "" : " ") + tok;
         if (name == "Hash") searcher.tt.resize(std::max(1, std::stoi(value)));
+        else if (name == "Threads") searcher.set_threads(std::stoi(value));
         else if (name == "Move Overhead") searcher.opt.move_overhead = std::stoi(value);
         else if (name == "UCI_Chess960") searcher.opt.chess960 = value == "true";
         else if (name == "SyzygyPath") { searcher.opt.syzygy_path = value; TB::init(value); }
@@ -137,7 +138,6 @@ struct Engine {
             for (auto& t : Tune::entries)
                 if (name == t.name) { *t.value = std::clamp(std::stoi(value), t.lo, t.hi); init_lmr(); }
 #endif
-        // Threads is fixed at 1 (accepted and ignored).
     }
 
     void loop() {
@@ -149,7 +149,7 @@ struct Engine {
             if (cmd == "uci") {
                 std::puts("id name Bulwark 0.3\nid author Aryan");
                 std::puts("option name Hash type spin default 16 min 1 max 65536");
-                std::puts("option name Threads type spin default 1 min 1 max 1");
+                std::puts("option name Threads type spin default 1 min 1 max 256");
                 std::puts("option name Move Overhead type spin default 10 min 0 max 5000");
                 std::puts("option name UCI_Chess960 type check default false");
                 std::puts("option name CaptHist type check default true");

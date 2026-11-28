@@ -14,6 +14,8 @@ Source of truth for scope: `PLAN_REMAINING.md` (uncommitted) and `project_B_nnue
   + laptop, no time losses). Applied as the new defaults; bench 111405 -> 116611.
 - Kaggle CPU matches: `scripts/kaggle_match.sh` (`NEW_TUNE="Name=value ..."` plays a patched build vs the plain one),
   merged with `scripts/merge_penta.py`.
+- **Lazy SMP**: `Threads` up to 256; helpers share the TT with their own histories, the main thread picks the move.
+  4 threads vs 1: **+92 +/- 26 at 8+0.08** (200 games, no time losses). 1-thread search unchanged (bench 116611).
 
 ## Update 2026-11-27 (phase 3: N4 adopted)
 
