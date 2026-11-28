@@ -19,6 +19,7 @@ NET = "net-a573c497.nnue"
 NODES = 25000
 TOTAL_PAIRS = 1500
 PAIRS = 4
+SEED = 1                       # chain seed = SEED + SESSION (use a new SEED for each round)
 # --------------------------------------------------------------------
 
 W = os.environ.get("MR_WORK", "/kaggle/working")
@@ -55,4 +56,4 @@ if prev and not os.path.exists(state):
     print("resuming from", prev[0], flush=True)
 sh(f"python3 {REPO}/scripts/spsa.py run --engine {REPO}/build-tune/bulwark --state {state} --fastchess {FC} "
    f"--book '{find('8moves_v3.pgn')}' --evalfile '{find(NET)}' --nodes {NODES} --pairs {PAIRS} --conc {CONC} "
-   f"--total-pairs {TOTAL_PAIRS} --hours {HOURS - 0.1} --seed {SESSION + 1}")
+   f"--total-pairs {TOTAL_PAIRS} --hours {HOURS - 0.1} --seed {SEED + SESSION}")
