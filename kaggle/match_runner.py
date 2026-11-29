@@ -23,6 +23,7 @@ TC = "8+0.08"
 NEW = "net-fcab4618.nnue"
 BASE = "net-d4c4338d.nnue"
 NEW_TUNE = ""                  # "Name=value ..." patched into src/tune.h for the new engine (empty: same binary)
+SF_ELO = 0                     # > 0: the base engine is Stockfish 19 with UCI_LimitStrength at this UCI_Elo (gauntlet)
 ROUNDS_PER_CHUNK = 9           # 18 games per chunk
 FIRST_CHUNK_EST_S = 600        # time budget assumed for the first chunk
 # --------------------------------------------------------------------
@@ -65,7 +66,15 @@ FC = f"{T}/fastchess"
 sh(f"cp '{find('fastchess.bin')}' {FC} && chmod +x {FC}")
 if subprocess.run(f"{FC} -version", shell=True, capture_output=True).returncode != 0:   # rebuild if it will not run
     sh(f"git clone -q --depth 1 https://github.com/Disservin/fastchess {T}/fc && make -C {T}/fc -j4 > /dev/null && cp {T}/fc/fastchess {FC}")
-NEW_P, BASE_P, BOOK = find(NEW), find(BASE), find("8moves_v3.pgn")
+NEW_P, BOOK = find(NEW), find("8moves_v3.pgn")
+BASE_P = find(BASE) if not SF_ELO else ""
+BASE_ENGINE, BASE_OPTS = ENGINE, [f"option.EvalFile={BASE_P}"]
+if SF_ELO:
+    BASE_ENGINE = f"{T}/sf/stockfish/stockfish-linux-x86-64-universal"
+    if not os.path.exists(BASE_ENGINE):
+        os.makedirs(f"{T}/sf", exist_ok=True)
+        sh(f"curl -sfL https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz | tar xz -C {T}/sf")
+    BASE_OPTS = ["option.UCI_LimitStrength=true", f"option.UCI_Elo={SF_ELO}"]
 nps = {}
 for name, p, e in (("new", NEW_P, NEW_ENGINE), ("base", BASE_P, ENGINE)):
     out = subprocess.run(f"printf 'setoption name EvalFile value {p}\\nbench 12\\nquit\\n' | {e}", shell=True,
@@ -75,7 +84,7 @@ for name, p, e in (("new", NEW_P, NEW_ENGINE), ("base", BASE_P, ENGINE)):
 print("nps", nps, flush=True)
 
 penta = [0, 0, 0, 0, 0]
-res = {"session": SESSION, "tc": TC, "conc": CONC, "new": NEW, "base": BASE, "new_tune": NEW_TUNE, "nps": nps, "chunks": 0,
+res = {"session": SESSION, "tc": TC, "conc": CONC, "new": NEW, "base": f"stockfish UCI_Elo {SF_ELO}" if SF_ELO else BASE, "new_tune": NEW_TUNE, "nps": nps, "chunks": 0,
        "penta": penta, "time_losses": 0, "cpus": os.cpu_count()}
 chunk_s = []
 while True:
@@ -90,7 +99,7 @@ while True:
     t0 = time.time()
     out = subprocess.run(
         [FC, "-engine", f"cmd={NEW_ENGINE}", "name=new", f"option.EvalFile={NEW_P}",
-         "-engine", f"cmd={ENGINE}", "name=base", f"option.EvalFile={BASE_P}",
+         "-engine", f"cmd={BASE_ENGINE}", "name=base", *BASE_OPTS,
          "-each", f"tc={TC}", "option.Hash=16", "option.Threads=1",
          "-openings", f"file={BOOK}", "format=pgn", "order=random", "-srand", str(seed),
          "-repeat", "-games", "2", "-rounds", str(ROUNDS_PER_CHUNK), "-concurrency", str(CONC),
