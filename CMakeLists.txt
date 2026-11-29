@@ -46,7 +46,7 @@ target_link_libraries(bulwark core)
 # Default evaluation net, embedded in the binary (EvalFile overrides it; EvalFile=none selects the handcrafted eval).
 # BULWARK_NET = "default" (the current best net below), a path to another .nnue, or empty to build without one.
 # The "default" indirection lets an existing build folder pick up a new default net without reconfiguring.
-set(BULWARK_DEFAULT_NET "${CMAKE_SOURCE_DIR}/nets/n4/net-a573c497.nnue")
+set(BULWARK_DEFAULT_NET "${CMAKE_SOURCE_DIR}/nets/n4x/net-d4c4338d.nnue")
 set(BULWARK_NET "default" CACHE STRING "net embedded as the default evaluation: default, a .nnue path, or empty")
 # Build folders from before "default" cached the then-default path as a FILEPATH (n1, n1dual, ...): reset them.
 get_property(_net_type CACHE BULWARK_NET PROPERTY TYPE)

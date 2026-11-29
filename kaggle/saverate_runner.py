@@ -6,7 +6,7 @@ same positions, so settings compare paired by position. Output: /kaggle/working/
 line). If an earlier version's output is attached, finished games are skipped (resume).
 Merge on the laptop: cat results/kaggle_saverate/s*/<tag>.s*.jsonl > <tag>.jsonl; scripts/saverate_stats.py.
 
-Input: the bulwark-match dataset (bulwark.bundle, net-a573c497.nnue). Stockfish 19 and the 3-5 piece Syzygy tables
+Input: the bulwark-match dataset (bulwark.bundle; the engine uses its embedded default net). Stockfish 19 and the 3-5 piece Syzygy tables
 are downloaded (Internet on). Pushed by scripts/kaggle_match.sh with KIND=saverate, which fills in the parameters.
 """
 import glob

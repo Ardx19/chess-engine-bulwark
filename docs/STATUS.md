@@ -4,6 +4,18 @@ Bulwark is a bitboard C++ chess engine (UCI, Chess960, PVS search) being built i
 
 Source of truth for scope: `PLAN_REMAINING.md` (uncommitted) and `project_B_nnue_chess_engine.md`. Frozen formats: `docs/interfaces.md`, `docs/pipeline.md`.
 
+## Update 2026-11-29 (n4x adopted; SPSA round 2 rejected; defense study started)
+
+- **n4x** (N4 continued from step 300k to 600k on a Kaggle GPU, warm cosine restart): test WDL log-loss 0.6530 vs
+  0.6547. **+15.8 Elo (95% +11.4..+20.2) at 8+0.08 over 8208 games**, SPRT [0,5] H1, no time losses. Now the embedded
+  default net (`nets/n4x/net-d4c4338d.nnue`); bench 119583.
+- **SPSA round 2:** +0.4 Elo (95% -3.9..+4.6) over 8244 games. Not adopted; round-1 values stay.
+- **Lazy SMP:** 4 threads vs 1 +92 +/- 26 at 8+0.08.
+- **Defense study (phase 5):** frozen sets in `benchsets/`; setting fixed at engine 200k nodes vs Stockfish 19 at 10k
+  nodes (baseline saves 31.3% of dev). Dev (300 positions, N4 net): D1 with DrawValue 900 saves 47.7% (+90/-41
+  paired vs base); DrawValue 800 41.0%, 1000 39.7%; DefenseMode variants 25-39%; D6/D7 add nothing. Test-set
+  confirmation and the Elo cost in normal play are running.
+
 ## Update 2026-11-28 (n4w rejected; phase 4: SPSA round 1 adopted)
 
 - **n4w** (L1 1536, server GPU): +22.7 +/- 10.1 at 25k nodes, but 20% slower, so **-33.7 +/- 4.8 at 8+0.08** over

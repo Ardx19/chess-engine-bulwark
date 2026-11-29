@@ -15,7 +15,7 @@ import subprocess
 SESSION = 0
 HOURS = 3.0
 CONC = 4
-NET = "net-a573c497.nnue"
+NET = "net-d4c4338d.nnue"
 NODES = 25000
 TOTAL_PAIRS = 1500
 PAIRS = 4

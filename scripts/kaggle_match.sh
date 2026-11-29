@@ -15,8 +15,8 @@ cd "$(dirname "$0")/.."
 export KAGGLE_API_TOKEN=$(cat .home/.kaggle/access_token) KAGGLE_USERNAME=ardx19 KAGGLE_KEY=unused HOME=$PWD/.home
 KAGGLE=${KAGGLE:-/home/aryandutt/miniconda3/bin/kaggle}
 SESSIONS=${SESSIONS:-5}; HOURS=${HOURS:-3}; CONC=${CONC:-3}; TC=${TC:-8+0.08}
-NEW=${NEW:-net-fcab4618.nnue}; BASE=${BASE:-net-a573c497.nnue}; NEW_TUNE=${NEW_TUNE:-}
-KIND=${KIND:-match}; NET=${NET:-net-a573c497.nnue}; NODES=${NODES:-25000}; TOTAL_PAIRS=${TOTAL_PAIRS:-1500}; SEED=${SEED:-1}
+NEW=${NEW:-net-d4c4338d.nnue}; BASE=${BASE:-net-d4c4338d.nnue}; NEW_TUNE=${NEW_TUNE:-}
+KIND=${KIND:-match}; NET=${NET:-net-d4c4338d.nnue}; NODES=${NODES:-25000}; TOTAL_PAIRS=${TOTAL_PAIRS:-1500}; SEED=${SEED:-1}
 SET=${SET:-benchsets/calibration.epd}; CONFIGS=${CONFIGS:-[]}
 OUT=results/kaggle_$KIND
 

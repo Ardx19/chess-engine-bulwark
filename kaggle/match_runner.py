@@ -21,7 +21,7 @@ HOURS = 3.0
 CONC = 3
 TC = "8+0.08"
 NEW = "net-fcab4618.nnue"
-BASE = "net-a573c497.nnue"
+BASE = "net-d4c4338d.nnue"
 NEW_TUNE = ""                  # "Name=value ..." patched into src/tune.h for the new engine (empty: same binary)
 ROUNDS_PER_CHUNK = 9           # 18 games per chunk
 FIRST_CHUNK_EST_S = 600        # time budget assumed for the first chunk
