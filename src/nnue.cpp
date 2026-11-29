@@ -7,6 +7,8 @@
 #include <sstream>
 #ifdef __AVX2__
 #include <immintrin.h>
+#elif defined(__wasm_simd128__)
+#include <wasm_simd128.h>
 #endif
 
 namespace NNUE {
@@ -180,6 +182,28 @@ static int32_t dot_u8i8_avx2(const uint8_t* x, const int8_t* w, int n) {
     s = _mm_add_epi32(s, _mm_shuffle_epi32(s, 0x4E));
     s = _mm_add_epi32(s, _mm_shuffle_epi32(s, 0xB1));
     return _mm_cvtsi128_si32(s);
+}
+#endif
+
+#if !defined(__AVX2__) && defined(__wasm_simd128__)
+// Browser build (web/): screlu_dot_avx2 with 128-bit WebAssembly SIMD. Same bounds: per int32 lane at most
+// 2 * 255 * 32767 per step, flushed to int64 every 64 steps; requires Net::fast_out and n % 8 == 0.
+static int64_t screlu_dot_wasm(const int16_t* acc, const int16_t* w, int n) {
+    const v128_t zero = wasm_i16x8_splat(0), qa = wasm_i16x8_splat(QA);
+    v128_t s32 = wasm_i32x4_splat(0);
+    int64_t total = 0;
+    auto flush = [&]() {
+        total += int64_t(wasm_i32x4_extract_lane(s32, 0)) + wasm_i32x4_extract_lane(s32, 1) +
+                 wasm_i32x4_extract_lane(s32, 2) + wasm_i32x4_extract_lane(s32, 3);
+        s32 = wasm_i32x4_splat(0);
+    };
+    for (int i = 0, k = 1; i < n; i += 8, ++k) {
+        v128_t v = wasm_i16x8_min(wasm_i16x8_max(wasm_v128_load(acc + i), zero), qa);
+        s32 = wasm_i32x4_add(s32, wasm_i32x4_dot_i16x8(wasm_i16x8_mul(v, wasm_v128_load(w + i)), v));
+        if ((k & 63) == 0) flush();
+    }
+    flush();
+    return total;
 }
 #endif
 
@@ -460,6 +484,8 @@ void output(const Net& net, const Accumulator& acc, const Position& pos, float* 
             const int16_t* w = &net.q_out_w[(size_t(ob) * net.heads + h) * 2 * n + size_t(v) * n];
 #ifdef __AVX2__
             if (simd && net.fast_out && n % 16 == 0) { sum += screlu_dot_avx2(persp[v], w, n); continue; }
+#elif defined(__wasm_simd128__)
+            if (simd && net.fast_out && n % 8 == 0) { sum += screlu_dot_wasm(persp[v], w, n); continue; }
 #endif
             sum += screlu_dot_scalar(persp[v], w, n);
         }

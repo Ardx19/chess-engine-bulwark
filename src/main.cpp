@@ -11,6 +11,9 @@
 #include <memory>
 #include <sstream>
 #include <thread>
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
 
 #ifdef BULWARK_EMBEDDED_NET
 extern "C" const char bulwark_net_data[];
@@ -110,11 +113,16 @@ struct Engine {
         searcher.stop = false;
         Position root = pos;
         std::vector<U64> hist = history;
-        worker = std::thread([this, root, hist, lim]() {
+        auto run = [this, root, hist, lim]() {
             Move best = searcher.think(root, hist, lim);
             std::printf("bestmove %s\n", root.move_to_uci(best, searcher.opt.chess960).c_str());
             std::fflush(stdout);
-        });
+        };
+#ifdef __EMSCRIPTEN__
+        run();   // browser build: one thread; the search runs in the caller's Web Worker and returns at its limit
+#else
+        worker = std::thread(run);
+#endif
     }
 
     void setoption(std::istringstream& is) {
@@ -140,9 +148,9 @@ struct Engine {
 #endif
     }
 
-    void loop() {
-        std::string line;
-        while (std::getline(std::cin, line)) {
+    // One UCI command; false after "quit".
+    bool command(const std::string& line) {
+        {
             std::istringstream is(line);
             std::string cmd;
             is >> cmd;
@@ -185,7 +193,7 @@ struct Engine {
             else if (cmd == "position") { join(); set_position(is); }
             else if (cmd == "go") go(is);
             else if (cmd == "stop") { searcher.stop = true; join(); }
-            else if (cmd == "quit") { searcher.stop = true; join(); return; }
+            else if (cmd == "quit") { searcher.stop = true; join(); return false; }
             else if (cmd == "bench") { int d = 6; is >> d; join(); run_bench(searcher, d, true); }
             else if (cmd == "perft") { int d = 1; is >> d; perft_divide(pos, d, searcher.opt.chess960); }
             else if (cmd == "verifynet") {   // verifynet <net.nnue|net.nnuef> <ref.jsonl> [limit]
@@ -214,6 +222,13 @@ struct Engine {
             else if (cmd == "d") std::printf("%s\nkey %016llx\n", pos.fen(searcher.opt.chess960).c_str(), (unsigned long long)pos.key);
             std::fflush(stdout);
         }
+        return true;
+    }
+
+    void loop() {
+        std::string line;
+        while (std::getline(std::cin, line))
+            if (!command(line)) return;
         searcher.stop = true;
         join();
     }
@@ -221,9 +236,23 @@ struct Engine {
 
 }  // namespace
 
+#ifdef __EMSCRIPTEN__
+// Browser build (web/): the page's Web Worker calls uci("...") once per command; output goes to Module.print.
+static Engine* web_engine = nullptr;
+extern "C" EMSCRIPTEN_KEEPALIVE void uci(const char* line) {
+    if (!web_engine) { Bitboards::init(); Zobrist::init(); web_engine = new Engine(); }   // may run before main()
+    web_engine->command(line);
+}
+#endif
+
 int main(int argc, char** argv) {
     Bitboards::init();
     Zobrist::init();
+#ifdef __EMSCRIPTEN__
+    if (!web_engine) web_engine = new Engine();
+    (void)argc; (void)argv;
+    return 0;
+#endif
     Engine e;
     if (argc > 1 && std::string(argv[1]) == "bench") {   // bench [depth] [evalfile|none|-] [verbose]
         if (argc > 3 && std::string(argv[3]) != "-" && !e.load_net(argv[3])) return 1;

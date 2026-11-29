@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Play Bulwark</title>
+    <meta name="description" content="Play chess against Bulwark, a neural-network chess engine running in your browser.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="vendor/cm-chessboard-assets/chessboard.css">
+    <link rel="stylesheet" href="vendor/cm-chessboard-assets/extensions/markers/markers.css">
+    <link rel="stylesheet" href="vendor/cm-chessboard-assets/extensions/promotion-dialog/promotion-dialog.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <h1>Bulwark</h1>
+    <p class="tagline">A neural-network chess engine, running entirely in your browser.</p>
+</header>
+
+<main>
+    <section class="board-wrap">
+        <div id="board"></div>
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+            <div id="loading-text">Loading the engine…</div>
+        </div>
+    </section>
+
+    <aside class="panel">
+        <div id="status" class="status">Loading…</div>
+
+        <div class="controls">
+            <label>Strength
+                <select id="level">
+                    <option value="1">1 · Easiest</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5" selected>5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8 · Full strength</option>
+                </select>
+            </label>
+            <label>Play as
+                <select id="color">
+                    <option value="w">White</option>
+                    <option value="b">Black</option>
+                    <option value="r">Random</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="buttons">
+            <button id="new-game" class="primary">New game</button>
+            <button id="takeback">Take back</button>
+            <button id="flip">Flip board</button>
+            <button id="copy-pgn">Copy PGN</button>
+        </div>
+
+        <ol id="moves" class="moves"></ol>
+
+        <p class="note">Bulwark is a chess engine with its own neural-network evaluation (NNUE), compiled to WebAssembly.
+            Lower levels search fewer positions and sometimes play a random move; level 8 thinks for two seconds a move.</p>
+    </aside>
+</main>
+
+<footer>
+    Board: <a href="https://github.com/shaack/cm-chessboard">cm-chessboard</a> (MIT) ·
+    Rules: <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2)
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
