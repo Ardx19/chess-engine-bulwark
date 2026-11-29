@@ -22,7 +22,7 @@ OUT=results/kaggle_$KIND
 
 case ${1:-} in
   push)
-    for i in $(seq 0 $((SESSIONS - 1))); do
+    for i in $(seq ${FIRST:-0} $((SESSIONS - 1))); do
       d=.tmp/kaggle_$KIND/s$i; rm -rf "$d"; mkdir -p "$d"
       sed -e "s/^SESSION = .*/SESSION = $i/" -e "s/^HOURS = .*/HOURS = $HOURS/" -e "s/^CONC = .*/CONC = $CONC/" \
           -e "s/^TC = .*/TC = \"$TC\"/" -e "s/^NEW = .*/NEW = \"$NEW\"/" -e "s/^BASE = .*/BASE = \"$BASE\"/" \
@@ -42,7 +42,7 @@ EOF
   status)
     for i in $(seq 0 $((SESSIONS - 1))); do "$KAGGLE" kernels status "ardx19/bulwark-$KIND-s$i" 2>&1 | tail -1; done ;;
   fetch)
-    for i in $(seq 0 $((SESSIONS - 1))); do
+    for i in $(seq ${FIRST:-0} $((SESSIONS - 1))); do
       mkdir -p "$OUT/s$i"
       "$KAGGLE" kernels output "ardx19/bulwark-$KIND-s$i" -p "$OUT/s$i" >/dev/null 2>&1 || echo "s$i: no output yet"
     done

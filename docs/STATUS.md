@@ -1,8 +1,33 @@
-# Bulwark: project status (2026-11-24)
+# Bulwark: project status (2026-11-29, final)
 
 Bulwark is a bitboard C++ chess engine (UCI, Chess960, PVS search) being built into a defensive specialist. The plan is a self-trained W/D/L NNUE distilled from Lc0 and Stockfish, plus a draw-preferring utility. The claim to test: on held-out unbalanced positions the engine saves more games, at a measured strength cost.
 
 Source of truth for scope: `PLAN_REMAINING.md` (uncommitted) and `project_B_nnue_chess_engine.md`. Frozen formats: `docs/interfaces.md`, `docs/pipeline.md`.
+
+## Final results 2026-11-29 (roadmap phases 0-5 complete)
+
+**Strength.** Default build (n4x net, SPSA round-1 search constants, 1 thread) vs Stockfish 19 with
+`UCI_LimitStrength` at `UCI_Elo` 3190 (its maximum), 60+0.6, 8moves_v3 book, 726 games (5 Kaggle CPU sessions + laptop):
+score 58.1%, pentanomial [6, 50, 154, 127, 26], **+56 Elo (95% +41..+72) => rating about 3246 (3231..3262)** on
+Stockfish's UCI_Elo scale (calibrated to CCRL 40/4). Single anchor at the top of Stockfish's calibrated range, so treat it
+as approximate. No time losses. Up from about 2750 in October. Lazy SMP adds about +92 at 4 threads.
+
+**Defense study.** Engine at 200k nodes defends the worse side of frozen UHO_Lichess_4852_v1 positions (`benchsets/`)
+against Stockfish 19 at 10k nodes; saved = draw or win; 3-5 piece Syzygy adjudication only.
+
+| Set (positions) | Baseline saved | D1 + DrawValue 900 saved | Paired (gained/lost) | Difference (95% CI) | p |
+|---|---|---|---|---|---|
+| dev (300, used for tuning) | 31.3% | 47.7% | +90 / -41 | +16.3 | <0.001 |
+| test (500) | 32.4% | 40.8% | +124 / -82 | +8.4 (+3.0..+14.0) | 0.004 |
+| **sealed (500, run once)** | **35.6%** | **44.8%** | **+129 / -83** | **+9.2 (+3.5..+14.7)** | **0.002** |
+
+- Dev sweep: DrawValue 650/800/900/1000 saved 37.0/41.0/47.7/39.7%. DefenseMode (D2) variants 24.7-38.7%, never better
+  than D1. D6 (perpetual seek) and D7 (fortress detect) added nothing.
+- Cost: D1 + DrawValue 900 vs default in normal play, 8+0.08: **-25.6 +/- 7.7 Elo** (640 games, 91% draws).
+- Recommendation: keep the defaults for normal play; set `D1_WDLUtility=true` and `DrawValue=900` when defending a worse
+  position (for example after a bad opening or against a stronger opponent).
+- Dev/test ran on N4, sealed on n4x; each comparison is paired on the same net.
+- Data: `results/saverate/*.jsonl`, `results/kaggle_saverate_*`.
 
 ## Update 2026-11-29 (n4x adopted; SPSA round 2 rejected; defense study started)
 
@@ -14,7 +39,7 @@ Source of truth for scope: `PLAN_REMAINING.md` (uncommitted) and `project_B_nnue
 - **Defense study (phase 5):** frozen sets in `benchsets/`; setting fixed at engine 200k nodes vs Stockfish 19 at 10k
   nodes (baseline saves 31.3% of dev). Dev (300 positions, N4 net): D1 with DrawValue 900 saves 47.7% (+90/-41
   paired vs base); DrawValue 800 41.0%, 1000 39.7%; DefenseMode variants 25-39%; D6/D7 add nothing. Test-set
-  confirmation and the Elo cost in normal play are running.
+  confirmation and the Elo cost in normal play: see Final results.
 
 ## Update 2026-11-28 (n4w rejected; phase 4: SPSA round 1 adopted)
 
