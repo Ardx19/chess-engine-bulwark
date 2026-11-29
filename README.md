@@ -20,6 +20,15 @@ python3 -m unittest discover -s tests -p 'test_*.py'          # UCI protocol + d
 
 Default target is `-march=x86-64-v3` (AVX2 + BMI2). Debug build with ASan/UBSan: `-DCMAKE_BUILD_TYPE=Debug`.
 
+Windows `bulwark.exe`, cross-compiled from Linux with Zig (`pip install ziglang` in a venv; `cc`/`c++`/`ar`/`ranlib`
+are one-line wrappers that run `python -m ziglang cc -target x86_64-windows-gnu "$@"`, and so on). Its bench matches the Linux build:
+
+```bash
+cmake -S . -B build-win -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Windows -DENGINE_ARCH=haswell \
+  -DCMAKE_C_COMPILER=$W/cc -DCMAKE_CXX_COMPILER=$W/c++ -DCMAKE_ASM_COMPILER=$W/cc -DCMAKE_AR=$W/ar -DCMAKE_RANLIB=$W/ranlib
+cmake --build build-win -j --target bulwark
+```
+
 ## Results so far (handcrafted eval)
 
 All matches with fastchess, 8moves_v3 book, single thread, Hash 16. Full rows in `results/registry.csv`.
