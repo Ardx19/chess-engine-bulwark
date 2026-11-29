@@ -11,7 +11,7 @@ plus manifest.json (source hash, Stockfish version/hash/nodes, seed, sizes) and 
 once and never regenerate it after any defense tuning has started.
 
 Usage:
-  python3 scripts/make_benchsets.py ~/data/books/UHO_Lichess_4852_v1.epd --sf ~/tools/stockfish/.../stockfish
+  python3 scripts/make_benchsets.py ~/data/books/UHO_Lichess_4852_v1.epd --sf ~/tools/stockfish/.../stockfish --sample 6000
 """
 from __future__ import annotations
 
@@ -40,20 +40,24 @@ def cluster_key(b: chess.Board) -> str:
     return hashlib.sha1(f"{wp:016x}{bp:016x}".encode()).hexdigest()[:8]
 
 
-def read_epd(path: str):
-    out, seen = [], set()
+def read_epd(path: str, sample: int = 0, seed: int = 0):
+    """Unique positions; with `sample`, a seeded random subset of the lines is parsed (cheap on a 2.6M-line book)."""
     with open(path) as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            b, _ = chess.Board.from_epd(line)
+        lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    total = len(lines)
+    if sample and sample < total:
+        import random
+        lines = random.Random(seed).sample(lines, sample)
+    out, seen = [], set()
+    for line in lines:
+            f = line.split()
+            b = chess.Board(line) if len(f) == 6 and f[4].isdigit() else chess.Board.from_epd(line)[0]   # UHO: full FENs
             key = b.epd()
             if key in seen:
                 continue
             seen.add(key)
             out.append(b)
-    return out
+    return out, total
 
 
 def sf_evals(boards, sf_path, nodes, workers, cache_path):
@@ -94,11 +98,13 @@ def main():
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--min-abs", type=int, default=50, help="skip positions with |SF eval| below this (no clear worse side)")
     ap.add_argument("--seed", type=int, default=20261124)
+    ap.add_argument("--sample", type=int, default=0,
+                    help="evaluate only this many positions, drawn with --seed (UHO_Lichess_4852_v1 has 2.6M)")
     ap.add_argument("--out", default="benchsets")
     ap.add_argument("--cache", default="results/benchsets_sf_cache.json")
     a = ap.parse_args()
 
-    boards = read_epd(a.epd)
+    boards, total = read_epd(a.epd, a.sample, a.seed)
     evals, sf_name = sf_evals(boards, a.sf, a.nodes, a.workers, a.cache)
     clusters: dict[str, list] = {}
     skipped = 0
@@ -132,7 +138,7 @@ def main():
                 worse = "w" if cp < 0 else "b"
                 f.write(f'{b.epd()} id "{name}-{i:04d}"; c0 "worse={worse} sf={cp} cluster={k}";\n')
         sums.append(f"{sha256(path)}  {name}.epd")
-    manifest = {"source": os.path.basename(a.epd), "source_sha256": sha256(a.epd), "positions": len(boards),
+    manifest = {"source": os.path.basename(a.epd), "source_sha256": sha256(a.epd), "positions": total, "sampled": len(boards),
                 "skipped_small_eval": skipped, "clusters": len(clusters), "seed": a.seed,
                 "stockfish": {"name": sf_name, "sha256": sha256(a.sf), "nodes": a.nodes},
                 "sizes": {k: len(v) for k, v in sets.items()}, "cluster_key": "sha1(white pawns, black pawns)[:8]"}

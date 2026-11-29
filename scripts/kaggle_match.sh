@@ -5,6 +5,7 @@
 #
 #   scripts/kaggle_match.sh push  [SESSIONS=5 HOURS=3 CONC=3 TC=8+0.08 NEW=net-x.nnue BASE=net-y.nnue NEW_TUNE="A=1 B=2"]
 #   KIND=spsa scripts/kaggle_match.sh push  [SESSIONS=5 HOURS=3 CONC=4 NET=net-x.nnue NODES=25000 TOTAL_PAIRS=1500 SEED=1]
+#   KIND=saverate scripts/kaggle_match.sh push  [SESSIONS=5 HOURS=3 CONC=4 SET=benchsets/calibration.epd CONFIGS='[...]']
 #   scripts/kaggle_match.sh status | fetch
 # RESUME=1 attaches each kernel's own previous output, so a SPSA chain continues where the last version stopped.
 # Needs the Kaggle token in .home/.kaggle/access_token and the ardx19/bulwark-match dataset (code bundle, nets, book,
@@ -16,6 +17,7 @@ KAGGLE=${KAGGLE:-/home/aryandutt/miniconda3/bin/kaggle}
 SESSIONS=${SESSIONS:-5}; HOURS=${HOURS:-3}; CONC=${CONC:-3}; TC=${TC:-8+0.08}
 NEW=${NEW:-net-fcab4618.nnue}; BASE=${BASE:-net-a573c497.nnue}; NEW_TUNE=${NEW_TUNE:-}
 KIND=${KIND:-match}; NET=${NET:-net-a573c497.nnue}; NODES=${NODES:-25000}; TOTAL_PAIRS=${TOTAL_PAIRS:-1500}; SEED=${SEED:-1}
+SET=${SET:-benchsets/calibration.epd}; CONFIGS=${CONFIGS:-[]}
 OUT=results/kaggle_$KIND
 
 case ${1:-} in
@@ -26,6 +28,8 @@ case ${1:-} in
           -e "s/^TC = .*/TC = \"$TC\"/" -e "s/^NEW = .*/NEW = \"$NEW\"/" -e "s/^BASE = .*/BASE = \"$BASE\"/" \
           -e "s/^NEW_TUNE = .*/NEW_TUNE = \"$NEW_TUNE\"/" \
           -e "s/^NET = .*/NET = \"$NET\"/" -e "s/^NODES = .*/NODES = $NODES/" -e "s/^TOTAL_PAIRS = .*/TOTAL_PAIRS = $TOTAL_PAIRS/" -e "s/^SEED = .*/SEED = $SEED/" \
+          -e "s/^SESSIONS = .*/SESSIONS = $SESSIONS/" -e "s#^SET = .*#SET = \"$SET\"#" \
+          -e "s|^CONFIGS = .*|CONFIGS = '$CONFIGS'|" \
           kaggle/${KIND}_runner.py > "$d/${KIND}_runner.py"
       ks="[]"; [ -n "${RESUME:-}" ] && ks="[\"ardx19/bulwark-$KIND-s$i\"]"
       cat > "$d/kernel-metadata.json" <<EOF

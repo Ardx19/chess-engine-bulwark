@@ -1,0 +1,22 @@
+{
+ "source": "UHO_Lichess_4852_v1.epd",
+ "source_sha256": "7a7f6470615a69c6cf23d565417701d38732876f480af90d67b42abade35644a",
+ "positions": 2632036,
+ "sampled": 6000,
+ "skipped_small_eval": 2,
+ "clusters": 5415,
+ "seed": 20261124,
+ "stockfish": {
+  "name": "Stockfish 19",
+  "sha256": "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19",
+  "nodes": 500000
+ },
+ "sizes": {
+  "calibration": 200,
+  "dev": 300,
+  "test": 500,
+  "sealed": 500,
+  "pool": 4498
+ },
+ "cluster_key": "sha1(white pawns, black pawns)[:8]"
+}

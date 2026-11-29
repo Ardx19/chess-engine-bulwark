@@ -169,12 +169,16 @@ def main():
     ap.add_argument("--concurrency", type=int, default=5)
     ap.add_argument("--max-plies", type=int, default=400)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--shard", default="", help="i/n: play only positions with index %% n == i (split across machines)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
     tasks = parse_set(a.set)
     if a.limit:
         tasks = tasks[:a.limit]
+    if a.shard:
+        i, n = (int(x) for x in a.shard.split("/"))
+        tasks = tasks[i::n]
     done = set()
     if os.path.exists(a.out):
         with open(a.out) as f:
